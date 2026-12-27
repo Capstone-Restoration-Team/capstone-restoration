@@ -1,0 +1,69 @@
+name: Membre 1 - Model Evaluation and MLflow
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model_evaluation:
+    name: Model Evaluation and MLflow
+    runs-on: ubuntu-latest
+
+    env:
+      MODEL_TAG: ${{ vars.MODEL_TAG }}
+      MODEL_SHA256: ${{ vars.MODEL_SHA256 }}
+      EVAL_SHA256: ${{ vars.EVAL_SHA256 }}
+      MIN_GAIN: "2"
+      MIN_SSIM: "0.84"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyTorch CPU
+        run: |
+          pip install torch==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install dependencies
+        run: |
+          pip install numpy==1.26.4 pillow==11.3.0
+          pip install mlflow==2.19.0 SQLAlchemy==2.0.36
+
+      - name: Download model and evaluation data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$MODEL_TAG" --pattern best.pt
+          gh release download "$MODEL_TAG" --pattern evaluation.zip
+
+      - name: Verify SHA256
+        run: |
+          echo "$MODEL_SHA256  best.pt" | sha256sum -c -
+          echo "$EVAL_SHA256  evaluation.zip" | sha256sum -c -
+
+      - name: Prepare model and dataset
+        run: |
+          mkdir -p models
+          mv best.pt models/
+          unzip -q evaluation.zip
+
+      - name: Evaluate RestoreNet with MLflow
+        run: python -m scripts.evaluate
+
+      - name: Upload MLflow reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-reports
+          path: |
+            mlflow.db
+            metrics.json
+            mlruns/
+            mlartifacts/
