@@ -65,7 +65,40 @@ jobs:
         run: |
           mkdir -p models
           mv best.pt models/
-          unzip -q evaluation.zip
+
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          with zipfile.ZipFile("evaluation.zip") as archive:
+              for member in archive.infolist():
+                  name = member.filename.replace("\\", "/")
+                  target = Path(name)
+
+                  if target.is_absolute() or ".." in target.parts:
+                      raise ValueError("Invalid archive path")
+
+                  if not target.parts or target.parts[0] != "evaluation":
+                      raise ValueError("Unexpected archive structure")
+
+                  if name.endswith("/"):
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(archive.read(member))
+
+          clean = list(Path("evaluation/clean").glob("*.png"))
+          degraded = list(Path("evaluation/degraded").glob("*.png"))
+
+          print("Clean images:", len(clean))
+          print("Degraded images:", len(degraded))
+
+          assert len(clean) == 32
+          assert len(degraded) == 32
+          assert Path("evaluation/manifest.json").is_file()
+
+          print("Dataset preparation successful")
+          PY
 
       - name: Evaluate RestoreNet with MLflow
         run: python -m scripts.evaluate
