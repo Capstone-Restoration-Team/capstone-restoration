@@ -45,8 +45,21 @@ jobs:
 
       - name: Verify SHA256
         run: |
-          echo "$MODEL_SHA256  best.pt" | sha256sum -c -
-          echo "$EVAL_SHA256  evaluation.zip" | sha256sum -c -
+          echo "MODEL_SHA256 length: ${#MODEL_SHA256}"
+          echo "EVAL_SHA256 length: ${#EVAL_SHA256}"
+
+          if [[ ! "$MODEL_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "MODEL_SHA256 is missing or invalid"
+            exit 1
+          fi
+
+          if [[ ! "$EVAL_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "EVAL_SHA256 is missing or invalid"
+            exit 1
+          fi
+
+          printf '%s  best.pt\n' "$MODEL_SHA256" | sha256sum -c -
+          printf '%s  evaluation.zip\n' "$EVAL_SHA256" | sha256sum -c -
 
       - name: Prepare model and dataset
         run: |
