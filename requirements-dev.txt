@@ -1,0 +1,9 @@
+-r requirements.txt
+opencv-python-headless==4.10.0.84
+mlflow==2.19.0
+pytest==8.3.4
+pytest-cov==6.0.0
+httpx==0.28.1
+ruff==0.9.10
+black==25.1.0
+SQLAlchemy==2.0.36
