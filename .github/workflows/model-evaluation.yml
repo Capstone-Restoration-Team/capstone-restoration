@@ -2,6 +2,7 @@ name: Membre 1 - Model Evaluation and MLflow
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
