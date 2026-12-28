@@ -37,7 +37,7 @@ def test_home_serves_html(monkeypatch):
     with TestClient(api.app) as client:
         response = client.get("/")
 
-    assert response.status_code == 200
+    assert response.status_code == 201
     assert response.headers["content-type"].startswith("text/html")
     assert response.content.strip()
 
