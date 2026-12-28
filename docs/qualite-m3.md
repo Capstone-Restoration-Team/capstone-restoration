@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 01 · Code Quality | Ruff contrôle les erreurs Python et les imports. Black vérifie le format sur 88 caractères. Les deux contrôles portent sur les fichiers Python du dépôt. | Artifact `quality-report` avec `ruff.txt` et `black.txt` |
 | 02 · Unit Tests | Pytest vérifie le backend sur CPU et le contrat HTTP. La couverture inclut `backend/model.py`. | Artifact `test-reports` avec `coverage.xml` et `pytest-report.xml` |
-| 03 · Quality Gate | SonarQube Cloud importe les rapports et renvoie le verdict de la gate. Les jobs 01 et 02 doivent avoir réussi. | Log du scanner et tableau de bord du projet Sonar |
+| 03 · Quality Gate | Sur une PR en analyse automatique, le job attend le verdict officiel de SonarQube Cloud pour le commit testé. En mode scanner, Sonar importe les rapports de couverture et de tests. Les jobs 01 et 02 doivent avoir réussi. | Log du scanner et tableau de bord du projet Sonar |
 
 ### Exécution locale sous Windows
 
@@ -37,9 +37,11 @@ $env:MKL_NUM_THREADS = "2"
 & $py -m pytest -v --continue-on-collection-errors --cov=backend --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=pytest-report.xml
 ```
 
-Les tests vérifient les pixels et la taille du PNG produit depuis un JPEG ou un PNG, le padding par réplication jusqu’au multiple de 16, les bornes 0 et 1, la limite de 512 × 512 pixels, les réponses 400, 413, 415, 422 et 503, la santé de l’API et l’incrément des métriques après une restauration réussie. Sur la révision `c7b6e4e`, `backend/main.py` manque encore. Le job 02 exécute les tests collectés et signale cette erreur. Sonar attend la réussite de la suite complète.
+Les tests vérifient les pixels et la taille du PNG produit depuis un JPEG ou un PNG, le padding par réplication jusqu’au multiple de 16, les bornes 0 et 1, la limite de 512 × 512 pixels, les réponses 400, 413, 415, 422 et 503, la santé de l’API et l’incrément des métriques après une restauration réussie. Le backend du membre 2 est intégré. Le job 02 exige 80 % de couverture globale du backend. Sonar attend la réussite de la suite complète.
 
 ### Raccorder SonarQube Cloud
+
+Le dépôt utilise déjà l’application GitHub SonarQube Cloud. En analyse automatique, le job 03 vérifie l’identité de cette application et attend son verdict sur le SHA exact de la PR. Un verdict rouge ou absent bloque la suite. La couverture Pytest est appliquée dans le job 02 et publiée en artifact. Pour afficher cette couverture dans le tableau de bord Sonar et analyser également hors PR, activer le mode scanner ci-dessous.
 
 1. Depuis le compte Sonar autorisé par l’équipe, importer le dépôt `hafsaLagmihi/capstone-restoration` et choisir l’analyse avec GitHub Actions. Désactiver l’analyse automatique si elle est active.
 2. Dans GitHub, ouvrir **Settings → Secrets and variables → Actions**. Dans **Variables**, renseigner `SONAR_PROJECT_KEY` et `SONAR_ORGANIZATION` avec les clés affichées par Sonar. Dans **Secrets**, enregistrer le jeton d’analyse sous `SONAR_TOKEN`. Pour une instance Cloud hors de la région européenne, renseigner également la variable `SONAR_HOST_URL` avec l’URL du service de l’équipe.
