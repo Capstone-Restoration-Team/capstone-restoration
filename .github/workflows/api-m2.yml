@@ -11,6 +11,7 @@ on:
       - "samples/sample.png"
       - "scripts/smoke_test.py"
       - "requirements.txt"
+      - "ci/requirements-linux.lock"
       - ".github/workflows/api-m2.yml"
 
 permissions:
@@ -29,7 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements.txt
+      - run: >-
+          python -m pip install --only-binary :all: --require-hashes -r ci/requirements-linux.lock
       - name: Charger le modèle de la release model-v1
         env:
           GH_TOKEN: ${{ github.token }}
