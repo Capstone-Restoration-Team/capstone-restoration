@@ -1,0 +1,58 @@
+name: Intégration de l’API (M2)
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "samples/sample.png"
+      - "scripts/smoke_test.py"
+      - "requirements.txt"
+      - "ci/requirements-linux.lock"
+      - ".github/workflows/api-m2.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: 05 - Real API Integration (M2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: >-
+          python -m pip install --only-binary :all: --require-hashes -r ci/requirements-linux.lock
+      - name: Charger le modèle de la release model-v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download model-v1 --pattern best.pt --dir models
+          echo '1ca81f39e08051736db512bc6c18bef5af98314a088b403ad761d111aa2fc4a1  models/best.pt' | sha256sum --check
+      - name: Tester le service avec une vraie image
+        shell: bash
+        run: |
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
+          python -m scripts.smoke_test --url http://127.0.0.1:8000
+          curl --fail --silent --show-error http://127.0.0.1:8000/metrics > metrics.txt
+          grep -Fx 'restorations_total 1.0' metrics.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-api-integration
+          path: |
+            api.log
+            restored.png
+            metrics.txt
