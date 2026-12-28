@@ -15,3 +15,8 @@ jmeter-report/
 release/
 *.zip
 api.log
+/.scannerwork/
+/coverage.xml
+/pytest-report.xml
+/ruff.txt
+/black.txt
