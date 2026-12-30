@@ -1,0 +1,283 @@
+name: Membre 5 - Performance and Monitoring
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Etape a executer
+        type: choice
+        options:
+          - all
+          - performance
+          - monitoring
+        default: all
+
+  workflow_call:
+    inputs:
+      phase:
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    name: 06 - JMeter Performance Testing (M5)
+
+    if: inputs.phase == 'performance' || inputs.phase == 'all'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      MAX_P95_MS: "5000"
+      MODEL_TAG: ${{ vars.MODEL_TAG }}
+      MODEL_SHA256: ${{ vars.MODEL_SHA256 }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r ci/requirements-linux.lock
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Apache JMeter
+        run: |
+          URL="https://archive.apache.org/dist/jmeter/binaries"
+
+          curl -fsSL --retry 3 \
+            "$URL/apache-jmeter-5.6.3.tgz" \
+            -o jmeter.tgz
+
+          curl -fsSL --retry 3 \
+            "$URL/apache-jmeter-5.6.3.tgz.sha512" \
+            -o jmeter.sha512
+
+          HASH=$(grep -Eo '[a-fA-F0-9]{128}' jmeter.sha512 | head -n 1)
+
+          printf '%s  jmeter.tgz\n' "$HASH" | sha512sum -c -
+
+          tar -xzf jmeter.tgz
+
+          echo "$PWD/apache-jmeter-5.6.3/bin" >> "$GITHUB_PATH"
+
+      - name: Download and verify model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models
+
+          gh release download "$MODEL_TAG" \
+            --pattern best.pt \
+            --dir models
+
+          printf '%s  models/best.pt\n' "$MODEL_SHA256" | sha256sum -c -
+
+      - name: Start API and run JMeter
+        shell: bash
+        run: |
+          python -m uvicorn backend.main:app \
+            --host 127.0.0.1 \
+            --port 8000 > api.log 2>&1 &
+
+          API_PID=$!
+
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+
+          curl --fail --silent --show-error \
+            --retry 30 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            http://127.0.0.1:8000/health
+
+          python -m scripts.smoke_test \
+            --url http://127.0.0.1:8000
+
+          cd projectocapstone
+
+          python performance/make_jmx.py
+
+          jmeter -n \
+            -t performance/test.jmx \
+            -Jsample="$GITHUB_WORKSPACE/samples/sample.png" \
+            -Jjmeter.save.saveservice.output_format=csv \
+            -Jjmeter.save.saveservice.print_field_names=true \
+            -l results.jtl \
+            -j jmeter.log \
+            -e -o jmeter-report-ci
+
+          curl --fail --silent \
+            http://127.0.0.1:8000/metrics > metrics.txt
+
+      - name: Validate performance results
+        working-directory: projectocapstone
+        run: |
+          python performance/check_results.py
+
+      - name: Upload JMeter reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-performance-reports
+          path: |
+            api.log
+            projectocapstone/results.jtl
+            projectocapstone/jmeter.log
+            projectocapstone/jmeter-report-ci/
+            projectocapstone/metrics.txt
+
+  monitoring:
+    name: 09 - Prometheus and Grafana (M5)
+
+    if: inputs.phase == 'monitoring' || inputs.phase == 'all'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      APP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install monitoring dependencies
+        run: |
+          python -m pip install httpx==0.28.1
+
+      - name: Verify deployed API
+        run: |
+          test -n "$APP_URL"
+
+          curl --fail --silent --show-error \
+            "$APP_URL/health"
+
+          python projectocapstone/scripts/check_monitoring.py \
+            --url "$APP_URL"
+
+      - name: Start and validate monitoring stack
+        working-directory: projectocapstone/monitoring
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/monitoring-ci"
+
+          REPORT="$GITHUB_WORKSPACE/monitoring-ci"
+
+          export GRAFANA_PASSWORD=$(openssl rand -hex 24)
+
+          echo "::add-mask::$GRAFANA_PASSWORD"
+
+          cleanup() {
+            docker compose logs --no-color \
+              > "$REPORT/docker-compose.log" 2>&1 || true
+
+            docker compose down -v || true
+          }
+
+          trap cleanup EXIT
+
+          docker compose up -d
+
+          curl --fail --silent --show-error \
+            --retry 20 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            http://127.0.0.1:9090/-/ready
+
+          curl --fail --silent --show-error \
+            --retry 20 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            http://127.0.0.1:3000/api/health \
+            > "$REPORT/grafana-health.json"
+
+          for i in $(seq 1 12); do
+            if python ../scripts/check_monitoring.py \
+              --url "$APP_URL" \
+              --prometheus-url http://127.0.0.1:9090; then
+              break
+            fi
+
+            sleep 5
+          done
+
+          python ../scripts/check_monitoring.py \
+            --url "$APP_URL" \
+            --prometheus-url http://127.0.0.1:9090 \
+            | tee "$REPORT/monitoring-validation.txt"
+
+          curl --fail --silent --show-error \
+            --get \
+            --data-urlencode 'query=up{job="capstone-restoration"}' \
+            http://127.0.0.1:9090/api/v1/query \
+            > "$REPORT/prometheus-query.json"
+
+          curl --fail --silent --show-error \
+            -u "admin:$GRAFANA_PASSWORD" \
+            -H "Content-Type: application/json" \
+            -X POST \
+            -d '{
+              "name": "Prometheus",
+              "type": "prometheus",
+              "uid": "prometheus",
+              "access": "proxy",
+              "url": "http://prometheus:9090",
+              "isDefault": true
+            }' \
+            http://127.0.0.1:3000/api/datasources \
+            > "$REPORT/grafana-datasource.json"
+
+          jq '{
+            dashboard: ((.dashboard // .) | .id = null),
+            overwrite: true
+          }' grafana-dashboard.json > dashboard-import.json
+
+          curl --fail --silent --show-error \
+            -u "admin:$GRAFANA_PASSWORD" \
+            -H "Content-Type: application/json" \
+            -X POST \
+            --data-binary @dashboard-import.json \
+            http://127.0.0.1:3000/api/dashboards/db \
+            > "$REPORT/grafana-dashboard-import.json"
+
+          jq -e '.status == "success"' \
+            "$REPORT/grafana-dashboard-import.json"
+
+          curl --fail --silent --show-error \
+            -u "admin:$GRAFANA_PASSWORD" \
+            --get \
+            --data-urlencode 'query=up{job="capstone-restoration"}' \
+            http://127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
+            > "$REPORT/grafana-prometheus-query.json"
+
+          jq -e '
+            (.data.result | length > 0)
+            and all(.data.result[]; .value[1] == "1")
+          ' "$REPORT/grafana-prometheus-query.json"
+
+      - name: Upload monitoring reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prometheus-grafana-reports
+          path: monitoring-ci/
