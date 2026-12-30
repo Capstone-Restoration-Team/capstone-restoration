@@ -1,0 +1,174 @@
+{
+  "dashboard": {
+    "id": 1,
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          }
+        },
+        "id": 1,
+        "targets": [
+          {
+            "expr": "up{job=\"capstone-restoration\"}",
+            "legendFormat": "up",
+            "refId": "A"
+          }
+        ],
+        "title": "Disponibilit\u00e9",
+        "type": "stat"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          }
+        },
+        "id": 2,
+        "targets": [
+          {
+            "expr": "sum(restorations_total)",
+            "legendFormat": "total",
+            "refId": "A"
+          }
+        ],
+        "title": "Restaurations",
+        "type": "stat"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        },
+        "id": 3,
+        "targets": [
+          {
+            "expr": "sum(rate(restorations_total[5m]))",
+            "legendFormat": "per_sec",
+            "refId": "A"
+          }
+        ],
+        "title": "D\u00e9bit",
+        "type": "stat"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "id": 4,
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum by (le) (rate(restoration_seconds_bucket[5m])))",
+            "legendFormat": "p95",
+            "refId": "A"
+          }
+        ],
+        "title": "P95 restauration",
+        "type": "graph"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "id": 5,
+        "targets": [
+          {
+            "expr": "sum(rate(restoration_seconds_sum[5m])) / sum(rate(restoration_seconds_count[5m]))",
+            "legendFormat": "avg",
+            "refId": "A"
+          }
+        ],
+        "title": "Temps moyen",
+        "type": "stat"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cg8tpr74bah34d"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "bytes"
+          }
+        },
+        "id": 6,
+        "targets": [
+          {
+            "expr": "process_resident_memory_bytes",
+            "legendFormat": "mem",
+            "refId": "A"
+          }
+        ],
+        "title": "M\u00e9moire",
+        "type": "graph"
+      }
+    ],
+    "refresh": "30s",
+    "timezone": "browser",
+    "title": "Capstone Restoration Dashboard",
+    "uid": "capstone-monitoring",
+    "version": 1
+  },
+  "meta": {
+    "type": "db",
+    "canSave": true,
+    "canEdit": true,
+    "canAdmin": true,
+    "canStar": true,
+    "canDelete": true,
+    "slug": "capstone-restoration-dashboard",
+    "url": "/d/capstone-monitoring/capstone-restoration-dashboard",
+    "expires": "0001-01-01T00:00:00Z",
+    "created": "2026-12-30T10:43:28Z",
+    "updated": "2026-12-30T10:43:28Z",
+    "updatedBy": "admin",
+    "createdBy": "admin",
+    "version": 1,
+    "hasAcl": false,
+    "isFolder": false,
+    "folderId": 0,
+    "folderUid": "",
+    "folderTitle": "General",
+    "folderUrl": "",
+    "provisioned": false,
+    "provisionedExternalId": "",
+    "annotationsPermissions": {
+      "dashboard": {
+        "canAdd": true,
+        "canEdit": true,
+        "canDelete": true
+      },
+      "organization": {
+        "canAdd": true,
+        "canEdit": true,
+        "canDelete": true
+      }
+    }
+  }
+}
