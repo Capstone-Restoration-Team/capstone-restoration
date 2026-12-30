@@ -24,7 +24,15 @@ group = node(tree, "ThreadGroup", "2 users", "ThreadGroup", "ThreadGroupGui")
 prop(group, "ThreadGroup.num_threads", "2")
 prop(group, "ThreadGroup.ramp_time", "5")
 prop(group, "ThreadGroup.on_sample_error", "continue")
-loop = SubElement(group, "elementProp", name="ThreadGroup.main_controller", elementType="LoopController", guiclass="LoopControlPanel", testclass="LoopController", testname="Loop Controller")
+loop = SubElement(
+    group,
+    "elementProp",
+    name="ThreadGroup.main_controller",
+    elementType="LoopController",
+    guiclass="LoopControlPanel",
+    testclass="LoopController",
+    testname="Loop Controller",
+)
 prop(loop, "LoopController.continue_forever", "false", "boolProp")
 prop(loop, "LoopController.loops", "10")
 tree = SubElement(tree, "hashTree")
@@ -41,7 +49,9 @@ for key, val in {
     "use_keepalive": "true",
 }.items():
     prop(req, "HTTPSampler." + key, val)
-files = SubElement(req, "elementProp", name="HTTPsampler.Files", elementType="HTTPFileArgs")
+files = SubElement(
+    req, "elementProp", name="HTTPsampler.Files", elementType="HTTPFileArgs"
+)
 args = SubElement(files, "collectionProp", name="HTTPFileArgs.files")
 entry = SubElement(args, "elementProp", name="sample", elementType="HTTPFileArg")
 prop(entry, "File.path", "${__P(sample,samples/sample.png)}")
@@ -52,7 +62,9 @@ for name, field, expected in [
     ("HTTP 200", "Assertion.response_code", "200"),
     ("Real model", "Assertion.response_headers", "x-method: model"),
 ]:
-    assertion = node(tree, "ResponseAssertion", name, "ResponseAssertion", "AssertionGui")
+    assertion = node(
+        tree, "ResponseAssertion", name, "ResponseAssertion", "AssertionGui"
+    )
     items = SubElement(assertion, "collectionProp", name="Asserion.test_strings")
     prop(items, "expected", expected)
     prop(assertion, "Assertion.test_field", field)
@@ -63,4 +75,6 @@ for name, field, expected in [
     assertion[-1].text = "2"
     SubElement(tree, "hashTree")
 indent(root)
-Path("performance/test.jmx").write_bytes(tostring(root, encoding="utf-8", xml_declaration=True))
+Path("performance/test.jmx").write_bytes(
+    tostring(root, encoding="utf-8", xml_declaration=True)
+)
